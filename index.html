@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OPENI - Chat with Friends</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', sans-serif;
+        }
+        .chat-container {
+            height: calc(100vh - 180px);
+        }
+        .message-input {
+            bottom: 0;
+        }
+        .scrollbar-thin::-webkit-scrollbar {
+            width: 6px;
+        }
+        .scrollbar-thin::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        .scrollbar-thin::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+        .online-dot {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .message-bubble {
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen">
+    <!-- Login Screen -->
+    <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
+        <div class="bg-slate-800 rounded-2xl p-8 w-full max-w-md shadow-2xl">
+            <div class="text-center mb-8">
+                <div class="w-20 h-20 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <span class="text-2xl font-bold text-white">O</span>
+                </div>
+                <h1 class="text-3xl font-bold text-white">OPENI</h1>
+                <p class="text-slate-400 mt-2">Chat with your friends in real-time</p>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Your Name</label>
+                    <input type="text" id="usernameInput" placeholder="Enter your name" 
+                        class="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-white placeholder-slate-400">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Chat Room</label>
+                    <input type="text" id="roomInput" placeholder="Enter room name (e.g., friends)" value="general"
+                        class="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-white placeholder-slate-400">
+                </div>
+                <button onclick="joinChat()" 
+                    class="w-full py-3 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 rounded-xl font-semibold text-white transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]">
+                    Join Chat
+                </button>
+            </div>
+            <div class="mt-6 p-4 bg-slate-700/50 rounded-xl">
+                <p class="text-xl font-bold text-white text-center">
+                    Personal Chatting Platform
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chat Screen -->
+    <div id="chatScreen" class="hidden min-h-screen flex flex-col">
+        <!-- Header -->
+        <div class="bg-slate-800 px-4 py-3 flex items-center justify-between shadow-lg">
+            <div class="flex items-center gap-3">
+                <button onclick="leaveChat()" class="p-2 hover:bg-slate-700 rounded-full transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+                <div class="w-10 h-10 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center">
+                    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 id="roomTitle" class="font-semibold text-white">Room Name</h2>
+                    <div class="flex items-center gap-1">
+                        <span class="w-2 h-2 bg-green-500 rounded-full online-dot"></span>
+                        <span id="onlineUsers" class="text-xs text-slate-400">Online</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="clearChat()" class="p-2 hover:bg-slate-700 rounded-full transition-colors" title="Clear chat">
+                    <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Messages Container -->
+        <div id="messagesContainer" class="chat-container flex-1 overflow-y-auto p-4 space-y-3 scrollbar-thin bg-slate-900">
+            <!-- Messages will be added here -->
+        </div>
+
+        <!-- Message Input -->
+        <div class="bg-slate-800 p-4 message-input">
+            <div class="flex items-center gap-3 max-w-4xl mx-auto">
+                <button onclick="addEmoji()" class="p-2 hover:bg-slate-700 rounded-full transition-colors">
+                    <svg class="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </button>
+                <input type="text" id="messageInput" placeholder="Type a message..." 
+                    class="flex-1 px-4 py-3 bg-slate-700 border border-slate-600 rounded-full focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-white placeholder-slate-400"
+                    onkeydown="handleKeyPress(event)">
+                <button type="button" onclick="sendMessage(); return false;" 
+                    class="p-3 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 rounded-full transition-all duration-200 transform hover:scale-105 active:scale-95">
+                    <svg class="w-5 h-5 text-white pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Emoji Picker -->
+        <div id="emojiPicker" class="hidden fixed bottom-20 left-4 bg-slate-800 rounded-xl p-3 shadow-2xl border border-slate-700">
+            <div class="grid grid-cols-8 gap-2">
+                <button onclick="insertEmoji('😀')" class="text-2xl hover:bg-slate-700 rounded p-1">😀</button>
+                <button onclick="insertEmoji('😂')" class="text-2xl hover:bg-slate-700 rounded p-1">😂</button>
+                <button onclick="insertEmoji('😍')" class="text-2xl hover:bg-slate-700 rounded p-1">😍</button>
+                <button onclick="insertEmoji('🤔')" class="text-2xl hover:bg-slate-700 rounded p-1">🤔</button>
+                <button onclick="insertEmoji('👍')" class="text-2xl hover:bg-slate-700 rounded p-1">👍</button>
+                <button onclick="insertEmoji('❤️')" class="text-2xl hover:bg-slate-700 rounded p-1">❤️</button>
+                <button onclick="insertEmoji('🔥')" class="text-2xl hover:bg-slate-700 rounded p-1">🔥</button>
+                <button onclick="insertEmoji('🎉')" class="text-2xl hover:bg-slate-700 rounded p-1">🎉</button>
+                <button onclick="insertEmoji('😎')" class="text-2xl hover:bg-slate-700 rounded p-1">😎</button>
+                <button onclick="insertEmoji('😢')" class="text-2xl hover:bg-slate-700 rounded p-1">😢</button>
+                <button onclick="insertEmoji('😮')" class="text-2xl hover:bg-slate-700 rounded p-1">😮</button>
+                <button onclick="insertEmoji('🙏')" class="text-2xl hover:bg-slate-700 rounded p-1">🙏</button>
+                <button onclick="insertEmoji('💯')" class="text-2xl hover:bg-slate-700 rounded p-1">💯</button>
+                <button onclick="insertEmoji('✨')" class="text-2xl hover:bg-slate-700 rounded p-1">✨</button>
+                <button onclick="insertEmoji('🤝')" class="text-2xl hover:bg-slate-700 rounded p-1">🤝</button>
+                <button onclick="insertEmoji('👋')" class="text-2xl hover:bg-slate-700 rounded p-1">👋</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-4 right-4 bg-slate-800 text-white px-6 py-3 rounded-xl shadow-lg transform translate-x-full transition-transform duration-300 z-50">
+        <span id="toastMessage"></span>
+    </div>
+
+    <script>
+        // Firebase Configuration - Replace with your own Firebase config
+        const firebaseConfig = {
+            apiKey: "AIzaSyDnXOkG1LSpAaW3twyvzIpm7P88G3mKpRg",
+            authDomain: "openli11.firebaseapp.com",
+            databaseURL: "https://openli11-default-rtdb.firebaseio.com",
+            projectId: "openli11",
+            storageBucket: "openli11.firebasestorage.app",
+            messagingSenderId: "180299549105",
+            appId: "1:180299549105:web:069468989154db68f71590"
+        };
+        // Initialize Firebase
+        let app, database;
+        let currentUser = '';
+        let currentRoom = '';
+        let messagesRef = null;
+        let usersRef = null;
+        let usersListenerRef = null;
+        let displayedMessageIds = new Set(); // Track displayed messages to prevent duplicates
+        let isInitialized = false; // Prevent multiple initializations
+
+        // Try to initialize Firebase
+        let firebaseWorking = false;
+        try {
+            app = firebase.initializeApp(firebaseConfig);
+            database = firebase.database();
+            // Test if Firebase is actually working by checking the config
+            if (firebaseConfig.databaseURL.includes('your-app')) {
+                console.log("Firebase has placeholder config - using demo mode");
+                database = null;
+            } else {
+                firebaseWorking = true;
+                console.log("Firebase initialized successfully");
+            }
+        } catch (error) {
+            console.log("Firebase initialization error - using demo mode:", error);
+            database = null;
+        }
+
+        // Color generator for usernames
+        function getColorForUser(username) {
+            const colors = [
+                'from-pink-500 to-rose-500',
+                'from-purple-500 to-indigo-500',
+                'from-blue-500 to-cyan-500',
+                'from-teal-500 to-green-500',
+                'from-yellow-500 to-orange-500',
+                'from-red-500 to-pink-500',
+                'from-indigo-500 to-purple-500',
+                'from-cyan-500 to-blue-500'
+            ];
+            let hash = 0;
+            for (let i = 0; i < username.length; i++) {
+                hash = username.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            return colors[Math.abs(hash) % colors.length];
+        }
+
+        function getInitials(name) {
+            return name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
+        }
+
+        function joinChat() {
+            const username = document.getElementById('usernameInput').value.trim();
+            const room = document.getElementById('roomInput').value.trim();
+
+            if (!username) {
+                showToast('Please enter your name');
+                return;
+            }
+            if (!room) {
+                showToast('Please enter a room name');
+                return;
+            }
+
+            currentUser = username;
+            currentRoom = room;
+
+            // Save to localStorage
+            localStorage.setItem('chatUsername', username);
+            localStorage.setItem('chatRoom', room);
+
+            // Show chat screen
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('chatScreen').classList.remove('hidden');
+            document.getElementById('roomTitle').textContent = `#${room}`;
+
+            // Initialize Firebase listeners
+            initializeChat();
+
+            showToast(`Welcome to #${room}, ${username}!`);
+        }
+
+        function initializeChat() {
+            // Prevent multiple initializations
+            if (isInitialized) {
+                console.log("Chat already initialized");
+                return;
+            }
+            
+            isInitialized = true;
+            displayedMessageIds.clear(); // Clear tracked messages
+            
+            if (!database) {
+                isDemoMode = true;
+                showToast('⚠️ Demo mode - Configure Firebase for real chat');
+                addDemoMessages();
+                return;
+            }
+            
+            isDemoMode = false;
+
+            // Reference to messages in this room
+            messagesRef = database.ref(`rooms/${currentRoom}/messages`);
+            usersRef = database.ref(`rooms/${currentRoom}/users/${currentUser}`);
+            usersListenerRef = database.ref(`rooms/${currentRoom}/users`);
+
+            // Set user as online
+            usersRef.set({
+                name: currentUser,
+                online: true,
+                lastSeen: firebase.database.ServerValue.TIMESTAMP
+            });
+
+            // Remove user when disconnected
+            usersRef.onDisconnect().remove();
+
+            // First load saved messages from localStorage
+            const savedMessages = loadMessagesFromStorage();
+            if (savedMessages.length > 0) {
+                savedMessages.forEach(msg => {
+                    const msgId = `local_${msg.timestamp}_${msg.username}`;
+                    if (!displayedMessageIds.has(msgId)) {
+                        displayedMessageIds.add(msgId);
+                        displayMessage(msg);
+                    }
+                });
+            }
+            
+            // Listen for new messages from Firebase
+            messagesRef.orderByChild('timestamp').limitToLast(100).on('child_added', (snapshot) => {
+                const messageId = snapshot.key;
+                const message = snapshot.val();
+                // Only display if we haven't shown this message yet
+                if (!displayedMessageIds.has(messageId)) {
+                    displayedMessageIds.add(messageId);
+                    // Save to localStorage for persistence
+                    saveMessageToStorage(message);
+                    displayMessage(message);
+                }
+            });
+
+            // Listen for online users
+            usersListenerRef.on('value', (snapshot) => {
+                const users = snapshot.val();
+                const count = users ? Object.keys(users).length : 0;
+                document.getElementById('onlineUsers').textContent = `${count} online`;
+            });
+
+            // Send join message
+            sendSystemMessage(`${currentUser} joined the chat`);
+        }
+
+        function addDemoMessages() {
+            // First load saved messages from localStorage
+            const savedMessages = loadMessagesFromStorage();
+            
+            if (savedMessages.length > 0) {
+                // Display all saved messages
+                savedMessages.forEach(msg => displayMessage(msg));
+                showToast(`Loaded ${savedMessages.length} saved messages`);
+            } else {
+                // Show welcome message only if no saved messages
+                const welcomeMsg = { 
+                    username: 'System', 
+                    text: 'Welcome to OPENI! Your messages will be saved permanently in this room.', 
+                    timestamp: Date.now(), 
+                    isSystem: true 
+                };
+                displayMessage(welcomeMsg);
+            }
+        }
+
+        let isSending = false; // Prevent double sending
+        let isDemoMode = false; // Track if we're in demo mode
+        
+        // LocalStorage functions for persistent messages
+        function getStorageKey(room) {
+            return `openi_messages_${room}`;
+        }
+        
+        function saveMessageToStorage(message) {
+            const key = getStorageKey(currentRoom);
+            let messages = JSON.parse(localStorage.getItem(key) || '[]');
+            messages.push(message);
+            // Keep last 500 messages per room
+            if (messages.length > 500) {
+                messages = messages.slice(-500);
+            }
+            localStorage.setItem(key, JSON.stringify(messages));
+        }
+        
+        function loadMessagesFromStorage() {
+            const key = getStorageKey(currentRoom);
+            return JSON.parse(localStorage.getItem(key) || '[]');
+        }
+        
+        function clearMessagesFromStorage() {
+            const key = getStorageKey(currentRoom);
+            localStorage.removeItem(key);
+        }
+        
+        function sendMessage() {
+            // Prevent double-click or rapid submissions
+            if (isSending) return;
+            
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+
+            if (!text) return;
+
+            isSending = true;
+            
+            const message = {
+                username: currentUser,
+                text: text,
+                timestamp: Date.now()
+            };
+
+            // Clear input immediately
+            input.value = '';
+            document.getElementById('emojiPicker').classList.add('hidden');
+
+            if (database && messagesRef && !isDemoMode) {
+                messagesRef.push(message).then(() => {
+                    // Also save to localStorage for persistence
+                    saveMessageToStorage(message);
+                    isSending = false;
+                }).catch((error) => {
+                    console.error("Error sending message:", error);
+                    // If Firebase fails, show message locally and save to storage
+                    saveMessageToStorage(message);
+                    displayMessage(message);
+                    isSending = false;
+                });
+            } else {
+                // Demo mode - show message locally and save to localStorage
+                saveMessageToStorage(message);
+                displayMessage(message);
+                isSending = false;
+            }
+        }
+
+        function sendSystemMessage(text) {
+            if (!database || !messagesRef) return;
+            
+            messagesRef.push({
+                username: 'System',
+                text: text,
+                timestamp: Date.now(),
+                isSystem: true
+            });
+        }
+
+        function displayMessage(message) {
+            const container = document.getElementById('messagesContainer');
+            const isOwnMessage = message.username === currentUser;
+            const isSystem = message.isSystem;
+
+            const time = new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            let messageHTML = '';
+
+            if (isSystem) {
+                messageHTML = `
+                    <div class="flex justify-center message-bubble">
+                        <div class="bg-slate-700/50 text-slate-400 text-sm px-4 py-2 rounded-full">
+                            ${escapeHtml(message.text)}
+                        </div>
+                    </div>
+                `;
+            } else if (isOwnMessage) {
+                messageHTML = `
+                    <div class="flex justify-end message-bubble">
+                        <div class="max-w-[75%] md:max-w-[60%]">
+                            <div class="bg-gradient-to-r from-green-600 to-green-500 text-white px-4 py-2 rounded-2xl rounded-br-md shadow-lg">
+                                <p class="break-words">${escapeHtml(message.text)}</p>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-1 text-right">${time}</p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const colorClass = getColorForUser(message.username);
+                messageHTML = `
+                    <div class="flex gap-3 message-bubble">
+                        <div class="w-8 h-8 bg-gradient-to-br ${colorClass} rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-white">
+                            ${getInitials(message.username)}
+                        </div>
+                        <div class="max-w-[75%] md:max-w-[60%]">
+                            <p class="text-xs text-slate-400 mb-1 font-medium">${escapeHtml(message.username)}</p>
+                            <div class="bg-slate-700 text-white px-4 py-2 rounded-2xl rounded-tl-md shadow-lg">
+                                <p class="break-words">${escapeHtml(message.text)}</p>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-1">${time}</p>
+                        </div>
+                    </div>
+                `;
+            }
+
+            container.insertAdjacentHTML('beforeend', messageHTML);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function leaveChat() {
+            if (database) {
+                if (usersRef) {
+                    sendSystemMessage(`${currentUser} left the chat`);
+                    usersRef.remove();
+                }
+                if (messagesRef) {
+                    messagesRef.off(); // Remove message listeners
+                }
+                if (usersListenerRef) {
+                    usersListenerRef.off(); // Remove users listener
+                }
+            }
+
+            // Reset state
+            isInitialized = false;
+            displayedMessageIds.clear();
+            messagesRef = null;
+            usersRef = null;
+            usersListenerRef = null;
+
+            document.getElementById('chatScreen').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('messagesContainer').innerHTML = '';
+        }
+
+        function clearChat() {
+            if (confirm('Clear all messages in this room? This will permanently delete all saved messages.')) {
+                if (database && messagesRef) {
+                    messagesRef.remove();
+                }
+                // Clear from localStorage
+                clearMessagesFromStorage();
+                displayedMessageIds.clear(); // Clear tracked message IDs
+                document.getElementById('messagesContainer').innerHTML = '';
+                showToast('Chat cleared permanently');
+            }
+        }
+
+        function addEmoji() {
+            document.getElementById('emojiPicker').classList.toggle('hidden');
+        }
+
+        function insertEmoji(emoji) {
+            const input = document.getElementById('messageInput');
+            input.value += emoji;
+            input.focus();
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            toastMessage.textContent = message;
+            toast.classList.remove('translate-x-full');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-x-full');
+            }, 3000);
+        }
+
+        // Close emoji picker when clicking outside
+        document.addEventListener('click', (e) => {
+            const emojiPicker = document.getElementById('emojiPicker');
+            const emojiButton = e.target.closest('button[onclick="addEmoji()"]');
+            if (!emojiPicker.contains(e.target) && !emojiButton) {
+                emojiPicker.classList.add('hidden');
+            }
+        });
+
+        // Check for saved session
+        window.onload = function() {
+            const savedUsername = localStorage.getItem('chatUsername');
+            const savedRoom = localStorage.getItem('chatRoom');
+            if (savedUsername) {
+                document.getElementById('usernameInput').value = savedUsername;
+            }
+            if (savedRoom) {
+                document.getElementById('roomInput').value = savedRoom;
+            }
+        };
+    </script>
+</body>
+</html>
